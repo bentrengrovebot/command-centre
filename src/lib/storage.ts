@@ -12,13 +12,17 @@ export interface DayLog {
 
 const STORAGE_KEY = "commandcentre:log";
 
-function todayKey(): string {
-  return `commandcentre:today:${new Date().toISOString().split("T")[0]}`;
+function dayKey(date: string): string {
+  return `commandcentre:today:${date}`;
 }
 
-export function defaultDay(): DayLog {
+export function todayDate(): string {
+  return new Date().toISOString().split("T")[0];
+}
+
+export function defaultDay(date?: string): DayLog {
   return {
-    date: new Date().toISOString().split("T")[0],
+    date: date || todayDate(),
     wins: ["", "", ""],
     winsHit: [false, false, false],
     gym: false,
@@ -30,15 +34,23 @@ export function defaultDay(): DayLog {
   };
 }
 
-export function loadToday(): DayLog | null {
+export function loadDay(date: string): DayLog | null {
   if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem(todayKey());
+  const raw = localStorage.getItem(dayKey(date));
   return raw ? JSON.parse(raw) : null;
 }
 
-export function saveToday(data: DayLog): void {
+export function saveDay(data: DayLog): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(todayKey(), JSON.stringify(data));
+  localStorage.setItem(dayKey(data.date), JSON.stringify(data));
+}
+
+export function loadToday(): DayLog | null {
+  return loadDay(todayDate());
+}
+
+export function saveToday(data: DayLog): void {
+  saveDay(data);
 }
 
 export function loadLog(): DayLog[] {

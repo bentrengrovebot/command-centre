@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   DayLog,
   defaultDay,
-  loadToday,
-  saveToday as persistToday,
+  todayDate,
+  loadDay,
+  saveDay,
   loadLog,
   commitDay,
   getDaysInRange,
@@ -26,34 +27,59 @@ const TABS: { id: View; label: string }[] = [
   { id: "projects", label: "Projects" },
 ];
 
+function shiftDate(date: string, days: number): string {
+  const d = new Date(date + "T12:00:00");
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split("T")[0];
+}
+
 export default function Home() {
-  const [today, setToday] = useState<DayLog>(defaultDay());
+  const [selectedDate, setSelectedDate] = useState<string>(todayDate());
+  const [day, setDay] = useState<DayLog>(defaultDay());
   const [log, setLog] = useState<DayLog[]>([]);
   const [view, setView] = useState<View>("today");
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const isToday = selectedDate === todayDate();
+
   useEffect(() => {
-    const existing = loadToday();
-    if (existing) setToday(existing);
     setLog(loadLog());
+    const existing = loadDay(todayDate());
+    if (existing) setDay(existing);
     setLoaded(true);
   }, []);
 
+  const navigateDate = useCallback((days: number) => {
+    const newDate = shiftDate(selectedDate, days);
+    if (newDate > todayDate()) return; // can't go into the future
+    setSelectedDate(newDate);
+    const existing = loadDay(newDate);
+    setDay(existing || defaultDay(newDate));
+    setSaved(false);
+  }, [selectedDate]);
+
+  const goToToday = useCallback(() => {
+    setSelectedDate(todayDate());
+    const existing = loadDay(todayDate());
+    setDay(existing || defaultDay());
+    setSaved(false);
+  }, []);
+
   const handleUpdate = useCallback((data: DayLog) => {
-    setToday(data);
+    setDay(data);
     setSaved(false);
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => persistToday(data), 500);
+    debounceRef.current = setTimeout(() => saveDay(data), 500);
   }, []);
 
   const handleCommit = useCallback(() => {
-    const updated = commitDay(today, log);
+    const updated = commitDay(day, log);
     setLog(updated);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
-  }, [today, log]);
+  }, [day, log]);
 
   const activeProject = PROJECTS.find((p) => p.status === "active") || PROJECTS[0];
   const last7 = getDaysInRange(log, 7);
@@ -77,13 +103,45 @@ export default function Home() {
           <div className="text-[11px] tracking-[0.15em] uppercase text-white/30 mb-1">
             Command Centre
           </div>
-          <h1 className="text-[28px] font-semibold text-white leading-tight">
-            {new Date().toLocaleDateString("en-NZ", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </h1>
+          <div className="flex items-center justify-between">
+            <h1 className="text-[28px] font-semibold text-white leading-tight">
+              {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-NZ", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+            </h1>
+            {view === "today" && (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => navigateDate(-1)}
+                  className="w-9 h-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white/40 hover:text-white/70 transition-colors"
+                >
+                  ‹
+                </button>
+                {!isToday && (
+                  <button
+                    onClick={goToToday}
+                    className="px-2.5 h-9 rounded-lg bg-white/[0.05] border border-white/[0.08] text-[11px] font-medium text-white/40 hover:text-white/70 transition-colors"
+                  >
+                    Today
+                  </button>
+                )}
+                <button
+                  onClick={() => navigateDate(1)}
+                  disabled={isToday}
+                  className={`w-9 h-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center transition-colors ${
+                    isToday ? "text-white/10 cursor-not-allowed" : "text-white/40 hover:text-white/70"
+                  }`}
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
+          {!isToday && view === "today" && (
+            <div className="text-[11px] text-yellow-500/70 mt-1">Backfilling — not today</div>
+          )}
         </div>
 
         {/* Desktop Nav */}
@@ -106,7 +164,7 @@ export default function Home() {
         {/* Content */}
         {view === "today" && (
           <TodayView
-            today={today}
+            today={day}
             activeProject={activeProject}
             saved={saved}
             onUpdate={handleUpdate}
